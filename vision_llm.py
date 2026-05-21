@@ -304,16 +304,20 @@ def _build_user_message(path: Path, scores: dict[str, float]) -> dict:
 
     score_text = "\n".join(lines)
 
-    suffix = path.suffix.lower()
-    mime = {
-        ".jpg": "image/jpeg", ".jpeg": "image/jpeg",
-        ".png": "image/png",  ".webp": "image/webp",
-        ".heic": "image/heic", ".heif": "image/heif",
-        ".bmp": "image/bmp",  ".tiff": "image/tiff", ".tif": "image/tiff",
-    }.get(suffix, "image/jpeg")
-
-    with open(path, "rb") as f:
-        b64 = base64.b64encode(f.read()).decode("utf-8")
+    # Downscale to at most 1024px on the long edge before encoding.
+    # Qwen processes images at a fixed internal resolution anyway, so raw pixels
+    # beyond 1024px are pure transport overhead. A 24MP JPEG shrinks from ~8MB
+    # to ~150KB, giving 3-10x faster round-trips. Also prevents OOM on very
+    # large TIFFs.
+    from PIL import Image
+    import io as _io
+    _MAX_EDGE = 1024
+    with Image.open(path) as img:
+        img.thumbnail((_MAX_EDGE, _MAX_EDGE), Image.LANCZOS)
+        buf = _io.BytesIO()
+        img.convert("RGB").save(buf, "JPEG", quality=85)
+        b64 = base64.b64encode(buf.getvalue()).decode("utf-8")
+    mime = "image/jpeg"
 
     return {
         "role": "user",
@@ -522,25 +526,34 @@ def _parse_manual_tool_call(text: str) -> "ToolCall | None":
     except json.JSONDecodeError:
         pass
 
-    # 2. Find the first {...} block that contains a "tool" key
-    for m in re.finditer(r"\{[^{}]*\}", text, re.DOTALL):
+    # 2. Balanced-brace scan — handles nested objects (e.g. args: {"k": "v"}).
+    # The old regex [^{}]* rejected any candidate containing braces, making
+    # tool calls with object-valued args invisible to the extractor.
+    for candidate in _extract_json_objects(text):
         try:
-            obj = json.loads(m.group())
+            obj = json.loads(candidate)
             tc = _from_obj(obj)
             if tc:
                 return tc
         except json.JSONDecodeError:
             continue
 
-    # 3. Nested objects (args itself may contain braces)
-    m = re.search(r'\{"tool"\s*:.*\}', text, re.DOTALL)
-    if m:
-        try:
-            obj = json.loads(m.group())
-            tc = _from_obj(obj)
-            if tc:
-                return tc
-        except json.JSONDecodeError:
-            pass
-
     return None
+
+
+def _extract_json_objects(text: str) -> list[str]:
+    """Return all top-level {...} substrings from text, handling nesting."""
+    out: list[str] = []
+    depth = 0
+    start: int | None = None
+    for i, c in enumerate(text):
+        if c == "{":
+            if depth == 0:
+                start = i
+            depth += 1
+        elif c == "}":
+            depth -= 1
+            if depth == 0 and start is not None:
+                out.append(text[start:i + 1])
+                start = None
+    return out

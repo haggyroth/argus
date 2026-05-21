@@ -9,7 +9,6 @@ In dry-run mode, entries are printed but no files are changed.
 
 from __future__ import annotations
 
-import io
 import logging
 import sys
 from dataclasses import dataclass, field
@@ -107,17 +106,15 @@ class AgentLogger:
         self.dry_run = dry_run
         self.entries: list[LogEntry] = []
 
-        # Ensure stdout can handle any unicode the LLM generates
-        if hasattr(sys.stdout, "reconfigure"):
-            sys.stdout.reconfigure(encoding="utf-8", errors="replace")
-
         # Standard Python logger for low-level debug messages
         self._log = logging.getLogger("argus")
         self._log.setLevel(logging.DEBUG)
+        self._log.propagate = False
 
-        handler = logging.StreamHandler(sys.stdout)
-        handler.setFormatter(logging.Formatter("%(levelname)s  %(message)s"))
-        self._log.addHandler(handler)
+        if not self._log.handlers:
+            handler = logging.StreamHandler(sys.stdout)
+            handler.setFormatter(logging.Formatter("%(levelname)s  %(message)s"))
+            self._log.addHandler(handler)
 
         if log_file:
             fh = logging.FileHandler(log_file, encoding="utf-8")

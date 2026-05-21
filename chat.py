@@ -192,7 +192,7 @@ def _end_session(llm: VisionLLM, messages: list[dict], memory: AgentMemory) -> N
         text, _ = llm.chat(end_messages)  # no tools — just text response
         reasoning, clean = _strip_think(text or "")
         parsed = _parse_json(clean)
-    except (LLMUnavailableError, Exception):
+    except Exception:
         parsed = None
 
     if parsed and isinstance(parsed, dict):
@@ -378,10 +378,6 @@ def run(library_path: Optional[Path] = None) -> None:
     Warms up the pipeline (loads CLIP), loads memory, then enters the
     input loop. On exit, saves a session summary to memory.
     """
-    # Ensure stdout can handle unicode from the LLM
-    if hasattr(sys.stdout, "reconfigure"):
-        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
-
     print("Argus chat — type 'exit' to quit.\n")
 
     # Load memory

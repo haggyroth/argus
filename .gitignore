@@ -50,3 +50,6 @@ desktop.ini
 
 # Superseded project context docs
 ImageAgentContext.md
+
+# Code review notes (local only)
+REVIEW.md

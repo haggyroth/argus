@@ -13,7 +13,9 @@ custom prefix (requires ExifTool config for the Argus namespace).
 from __future__ import annotations
 
 import json
+import os
 import subprocess
+import tempfile
 from pathlib import Path
 from typing import Any, Optional
 
@@ -74,19 +76,61 @@ def read_metadata_batch(paths: list[Path]) -> list[dict[str, Any]]:
     """
     Read metadata for multiple images in a single ExifTool call.
 
+    Paths are passed via a tempfile argfile to avoid Windows CLI length limits
+    (~32 KB cap, hit at ~400 images with typical path lengths).
+
     Returns a list of raw metadata dicts in the same order as ``paths``.
-    Falls back to an empty dict for any image ExifTool cannot read.
-    Much faster than calling read_metadata() per image on large libraries.
+    ExifTool preserves input order in its JSON output.
     """
     if not paths:
         return []
-    cmd = [EXIFTOOL_BINARY, "-config", _EXIFTOOL_CFG, "-json", "-a", "-u", "-G1"] + [
-        str(p) for p in paths
-    ]
-    result = _run(cmd)
-    records: list[dict] = json.loads(result.stdout)
-    # ExifTool preserves input order in its JSON output
-    return records
+    with tempfile.NamedTemporaryFile("w", delete=False, encoding="utf-8", suffix=".args") as f:
+        for p in paths:
+            f.write(str(p) + "\n")
+        argfile = f.name
+    try:
+        cmd = [EXIFTOOL_BINARY, "-config", _EXIFTOOL_CFG, "-json", "-a", "-u", "-G1", "-@", argfile]
+        result = _run(cmd)
+    finally:
+        os.unlink(argfile)
+    return json.loads(result.stdout)
+
+
+def tags_from_meta(meta: dict[str, Any]) -> list[str]:
+    """
+    Extract IPTC Keywords + XMP Subject tags from a raw ExifTool metadata dict.
+
+    Pure function — no subprocess. Used by the pipeline to avoid a second
+    ExifTool call when the meta dict has already been fetched.
+    """
+    tags: set[str] = set()
+
+    subject = meta.get(FIELD_SUBJECT, [])
+    if isinstance(subject, str):
+        subject = [subject]
+    tags.update(t.strip() for t in subject if t.strip())
+
+    keywords = meta.get(FIELD_IPTC_KEYWORDS, [])
+    if isinstance(keywords, str):
+        keywords = [keywords]
+    tags.update(k.strip() for k in keywords if k.strip())
+
+    return sorted(tags)
+
+
+def agent_fields_from_meta(meta: dict[str, Any]) -> dict[str, Optional[str]]:
+    """
+    Extract Argus-specific fields from a raw ExifTool metadata dict.
+
+    Pure function — no subprocess. Returns keys: file_hash, phash,
+    is_duplicate, ai_real. Values are None if not yet written.
+    """
+    return {
+        "file_hash": meta.get(FIELD_FILE_HASH),
+        "phash": meta.get(FIELD_PHASH),
+        "is_duplicate": meta.get(FIELD_IS_DUPLICATE),
+        "ai_real": meta.get(FIELD_AI_REAL),
+    }
 
 
 def read_existing_tags(path: Path) -> list[str]:
@@ -95,22 +139,7 @@ def read_existing_tags(path: Path) -> list[str]:
 
     Returns a deduplicated, sorted list of tag strings.
     """
-    meta = read_metadata(path)
-    tags: set[str] = set()
-
-    # XMP:Subject can be a list or a single string
-    subject = meta.get(FIELD_SUBJECT, [])
-    if isinstance(subject, str):
-        subject = [subject]
-    tags.update(t.strip() for t in subject if t.strip())
-
-    # IPTC:Keywords — same pattern
-    keywords = meta.get(FIELD_IPTC_KEYWORDS, [])
-    if isinstance(keywords, str):
-        keywords = [keywords]
-    tags.update(k.strip() for k in keywords if k.strip())
-
-    return sorted(tags)
+    return tags_from_meta(read_metadata(path))
 
 
 def read_agent_fields(path: Path) -> dict[str, Optional[str]]:
@@ -120,14 +149,7 @@ def read_agent_fields(path: Path) -> dict[str, Optional[str]]:
     Returns a dict with keys: file_hash, phash, is_duplicate, ai_real.
     Values are None if not yet written.
     """
-    meta = read_metadata(path)
-    # ExifTool JSON uses the group-prefixed key e.g. "XMP-Argus:FileHash"
-    return {
-        "file_hash": meta.get(FIELD_FILE_HASH),
-        "phash": meta.get(FIELD_PHASH),
-        "is_duplicate": meta.get(FIELD_IS_DUPLICATE),
-        "ai_real": meta.get(FIELD_AI_REAL),
-    }
+    return agent_fields_from_meta(read_metadata(path))
 
 
 # ---------------------------------------------------------------------------
@@ -242,6 +264,19 @@ def write_exiftool_config(dest: Path) -> None:
 # Internal helpers
 # ---------------------------------------------------------------------------
 
+def _safe_tag(t: str) -> str:
+    """Validate a tag value before embedding it in an ExifTool argument.
+
+    Tags beginning with '-' would be interpreted as ExifTool flags, and
+    control characters can break the argument parser. Raises ValueError
+    for any unsafe value.
+    """
+    t = t.strip()
+    if not t or t.startswith("-") or any(c in t for c in "\r\n\0"):
+        raise ValueError(f"Unsafe tag value: {t!r}")
+    return t
+
+
 def _build_write_args(
     path: Path,
     *,
@@ -263,7 +298,8 @@ def _build_write_args(
     # Add new tags to XMP:Subject and IPTC:Keywords (append, don't replace)
     if new_tags:
         for tag in new_tags:
-            args += [f"-XMP:Subject+={tag}", f"-IPTC:Keywords+={tag}"]
+            safe = _safe_tag(tag)
+            args += [f"-XMP:Subject+={safe}", f"-IPTC:Keywords+={safe}"]
 
     # Description overwrites previous value (agent-owned field)
     if description:

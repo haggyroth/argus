@@ -116,7 +116,7 @@ class FileScanner:
         folder = path.parent
         self._counters[folder] += 1
         seq = self._counters[folder]
-        folder_name = _normalize_folder_name(folder.name)
+        folder_name = normalize_folder_name(folder.name)
         return ImageFile(
             path=path,
             folder_name=folder_name,
@@ -128,7 +128,7 @@ class FileScanner:
 # Utilities
 # ---------------------------------------------------------------------------
 
-def _normalize_folder_name(name: str) -> str:
+def normalize_folder_name(name: str) -> str:
     """
     Convert a folder name into a safe, lowercase tag/filename prefix.
 

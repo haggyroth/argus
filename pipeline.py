@@ -26,7 +26,11 @@ from clip_tagger import CLIPTagger, get_tags
 from config import TAG_DUPLICATE
 from hasher import ImageHasher, HashResult
 from logger import AgentLogger, LogEntry
-from metadata import read_existing_tags, read_agent_fields, write_metadata, merge_tags
+from metadata import (
+    read_metadata, tags_from_meta, agent_fields_from_meta,
+    read_existing_tags, read_agent_fields,
+    write_metadata, merge_tags,
+)
 from renamer import FileRenamer
 from scanner import ImageFile
 from vision_llm import VisionLLM, LLMUnavailableError, LLMResult
@@ -145,9 +149,14 @@ class Pipeline:
     # ------------------------------------------------------------------
 
     def _stage_read_metadata(self, image_file: ImageFile, entry: LogEntry) -> None:
-        """Stage 1: Read existing tags and agent fields from metadata."""
-        agent_fields = read_agent_fields(image_file.path)
-        existing_tags = read_existing_tags(image_file.path)
+        """Stage 1: Read existing tags and agent fields from metadata.
+
+        Calls ExifTool exactly once per image and splits the result into
+        tags and agent fields via pure helpers — avoids a second subprocess.
+        """
+        meta = read_metadata(image_file.path)
+        existing_tags = tags_from_meta(meta)
+        agent_fields = agent_fields_from_meta(meta)
 
         image_file.existing_tags = existing_tags
         image_file.existing_file_hash = agent_fields.get("file_hash")
@@ -238,7 +247,7 @@ class Pipeline:
             additions.extend(llm_result.refined_tags)
             ai_label = llm_result.ai_real
             entry.description = llm_result.description
-            entry.ai_real_confidence = getattr(image_file, "_clip_ai_confidence", None)
+            entry.ai_real_confidence = None  # Qwen does not return a probability
         else:
             # CLIP-only fallback
             additions.extend(get_tags(clip_scores))
