@@ -47,3 +47,6 @@ desktop.ini
 
 # Claude Code session data
 .claude/
+
+# Superseded project context docs
+ImageAgentContext.md
