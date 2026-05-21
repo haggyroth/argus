@@ -22,6 +22,9 @@ openai>=1.0.0
 # Environment variable loading
 python-dotenv>=1.0.0
 
+# YAML parsing (agent memory)
+PyYAML>=6.0
+
 # ExifTool is a system dependency — install via your package manager:
 #   macOS:  brew install exiftool
 #   Ubuntu: sudo apt install libimage-exiftool-perl

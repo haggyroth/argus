@@ -22,7 +22,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from typing import Optional
+from typing import Callable, Any, Optional
 
 from config import (
     CONFIRM_THRESHOLD,
@@ -43,7 +43,7 @@ from metadata import (
     write_metadata,
 )
 from pipeline import Pipeline
-from scanner import FileScanner, ImageFile
+from scanner import FileScanner, ImageFile, normalize_folder_name
 
 
 # ---------------------------------------------------------------------------
@@ -201,7 +201,7 @@ def process_images(paths: list[str], dry_run: bool = True) -> dict:
         # Build a minimal ImageFile — metadata stage reads the rest from disk
         img = ImageFile(
             path=p,
-            folder_name=p.parent.name.lower().replace(" ", "_"),
+            folder_name=normalize_folder_name(p.parent.name),
             sequence_number=seq_counters[p.parent],
         )
         entry = pipeline.process(img)
@@ -255,13 +255,20 @@ def rename_image(path: str, new_name: str) -> dict:
     Checks for collisions before moving. The file stays in its current
     directory. new_name must include the extension.
     """
+    import os as _os
     src = Path(path)
     if not src.exists():
         raise FileNotFoundError(f"Image not found: {path}")
-    if "/" in new_name or "\\" in new_name:
-        raise ValueError("new_name must be a filename only, not a path.")
+
+    # Reject empty, dot-only, and any name that contains path separators
+    # or resolves outside the source directory (e.g. "..").
+    if not new_name or _os.path.basename(new_name) != new_name or new_name in (".", ".."):
+        raise ValueError("new_name must be a plain filename with no path separators.")
 
     dst = src.parent / new_name
+    if dst.resolve().parent != src.parent.resolve():
+        raise ValueError("Rename would escape the source directory.")
+
     if dst.exists() and dst != src:
         raise FileExistsError(f"Target already exists: {dst}")
 
@@ -298,9 +305,12 @@ def show_duplicates(path: str) -> dict:
             dupes = [m["path"] for m in members[1:]]
             groups.append({"canonical": canonical, "duplicates": dupes, "type": "exact"})
 
-    # Near-duplicate detection among canonical images (one per hash group)
+    # Near-duplicate detection among canonical images (one per hash group).
+    # Uses a running "seen" list: each new image joins the first seen cluster
+    # it is within Hamming threshold of, or starts a new cluster.
     canonicals = [members[0] for members in hash_groups.values() if members]
-    seen_phash_entries: list[tuple[int, dict]] = []
+    seen_phash_entries: list[tuple[int, dict]] = []   # (phash_int, anchor_img)
+    near_groups: list[dict] = []
 
     for img in canonicals:
         ph = img.get("phash")
@@ -311,26 +321,27 @@ def show_duplicates(path: str) -> dict:
         except ValueError:
             continue
 
-        matched = False
+        anchor = None
         for seen_int, seen_img in seen_phash_entries:
             if _hamming_distance(ph_int, seen_int) <= PHASH_HAMMING_THRESHOLD:
-                # Find or extend existing near-dup group for seen_img
-                for g in groups:
-                    if g["type"] == "near" and g["canonical"] == seen_img["path"]:
-                        g["duplicates"].append(img["path"])
-                        matched = True
-                        break
-                if not matched:
-                    groups.append({
-                        "canonical": seen_img["path"],
-                        "duplicates": [img["path"]],
-                        "type": "near",
-                    })
-                matched = True
+                anchor = seen_img
                 break
 
-        if not matched:
+        if anchor is None:
             seen_phash_entries.append((ph_int, img))
+        else:
+            for g in near_groups:
+                if g["canonical"] == anchor["path"]:
+                    g["duplicates"].append(img["path"])
+                    break
+            else:
+                near_groups.append({
+                    "canonical": anchor["path"],
+                    "duplicates": [img["path"]],
+                    "type": "near",
+                })
+
+    groups.extend(near_groups)
 
     total_dupes = sum(len(g["duplicates"]) for g in groups)
     return {
@@ -388,7 +399,7 @@ def summarize_library(path: str) -> dict:
 # ---------------------------------------------------------------------------
 
 #: Maps tool name → callable. Used by chat.py to dispatch tool calls.
-TOOL_REGISTRY: dict[str, callable] = {
+TOOL_REGISTRY: dict[str, Callable[..., Any]] = {
     "scan_library": scan_library,
     "search_images": search_images,
     "process_images": process_images,

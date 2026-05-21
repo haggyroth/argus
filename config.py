@@ -48,9 +48,11 @@ FIELD_IS_DUPLICATE: str = f"XMP-{AGENT_NS}:IsDuplicate"
 FIELD_AI_REAL: str = f"XMP-{AGENT_NS}:AIReal"
 
 # Standard tag fields (IPTC + XMP)
-FIELD_SUBJECT: str = "XMP:Subject"
+# Keys use ExifTool family-1 group names (read_metadata uses -G1).
+# XMP Dublin Core fields appear as XMP-dc:* under -G1.
+FIELD_SUBJECT: str = "XMP-dc:Subject"
 FIELD_IPTC_KEYWORDS: str = "IPTC:Keywords"
-FIELD_DESCRIPTION: str = "XMP:Description"
+FIELD_DESCRIPTION: str = "XMP-dc:Description"
 
 # ---------------------------------------------------------------------------
 # Tag Values
@@ -115,27 +117,27 @@ CLIP_VOCABULARY: list[str] = [
     # --- Scenes & Environments ---
     "beach", "ocean", "lake", "river", "waterfall", "forest", "jungle",
     "desert", "mountains", "snow", "glacier", "valley", "canyon", "cave",
-    "field", "meadow", "farm", "vineyard", "garden", "park", "urban street",
-    "city skyline", "rooftop", "alley", "highway", "bridge", "tunnel",
-    "airport", "train station", "harbor", "marina", "pier", "lighthouse",
+    "field", "meadow", "farm", "vineyard", "garden", "park", "urban-street",
+    "city-skyline", "rooftop", "alley", "highway", "bridge", "tunnel",
+    "airport", "train-station", "harbor", "marina", "pier", "lighthouse",
     "ruins", "castle", "church", "mosque", "temple", "cemetery",
-    "indoor room", "bedroom", "kitchen", "bathroom", "office", "library",
-    "restaurant", "café", "bar", "gym", "warehouse", "studio",
+    "indoor-room", "bedroom", "kitchen", "bathroom", "office", "library",
+    "restaurant", "cafe", "bar", "gym", "warehouse", "studio",
 
     # --- Subjects ---
-    "person", "portrait", "crowd", "child", "elderly person",
+    "person", "portrait", "crowd", "child", "elderly-person",
     "dog", "cat", "horse", "bird", "fish", "insect", "wildlife",
     "flower", "tree", "leaf", "fruit", "vegetable",
     "car", "motorcycle", "bicycle", "bus", "train", "airplane", "boat",
     "building", "skyscraper", "house", "architecture",
-    "food", "drink", "coffee", "wine", "street food",
+    "food", "drink", "coffee", "wine", "street-food",
     "book", "phone", "laptop", "camera", "instrument",
 
     # --- Lighting & Time of Day ---
-    "golden hour", "blue hour", "sunrise", "sunset", "midday sun",
-    "overcast", "dramatic lighting", "backlit", "silhouette",
-    "night scene", "neon lights", "candlelight", "studio lighting",
-    "fog", "mist", "rain", "storm clouds", "rainbow", "lightning",
+    "golden-hour", "blue-hour", "sunrise", "sunset", "midday-sun",
+    "overcast", "dramatic-lighting", "backlit", "silhouette",
+    "night-scene", "neon-lights", "candlelight", "studio-lighting",
+    "fog", "mist", "rain", "storm-clouds", "rainbow", "lightning",
 
     # --- Mood & Aesthetic ---
     "peaceful", "dramatic", "melancholy", "joyful", "mysterious",
@@ -143,21 +145,21 @@ CLIP_VOCABULARY: list[str] = [
     "cozy", "vibrant", "gritty", "ethereal", "surreal",
 
     # --- Composition ---
-    "aerial view", "bird's eye view", "close-up", "macro",
-    "wide angle", "panorama", "symmetry", "leading lines",
+    "aerial-view", "birds-eye-view", "close-up", "macro",
+    "wide-angle", "panorama", "symmetry", "leading-lines",
     "reflection", "shadow", "texture", "pattern", "abstract",
-    "bokeh", "shallow depth of field", "long exposure",
+    "bokeh", "shallow-depth-of-field", "long-exposure",
 
     # --- Color Palette ---
-    "black and white", "monochrome", "warm tones", "cool tones",
-    "pastel colors", "high contrast", "muted palette", "vivid colors",
+    "black-and-white", "monochrome", "warm-tones", "cool-tones",
+    "pastel-colors", "high-contrast", "muted-palette", "vivid-colors",
 
     # --- Technical / Quality ---
-    "sharp focus", "motion blur", "noise grain", "overexposed",
-    "underexposed", "HDR", "raw photo", "film photo", "polaroid",
+    "sharp-focus", "motion-blur", "noise-grain", "overexposed",
+    "underexposed", "HDR", "raw-photo", "film-photo", "polaroid",
 
     # --- AI Aesthetic Indicators ---
-    "digital art", "3D render", "illustration", "painting",
-    "concept art", "fantasy art", "photorealistic render",
-    "generative art", "synthetic image",
+    "digital-art", "3d-render", "illustration", "painting",
+    "concept-art", "fantasy-art", "photorealistic-render",
+    "generative-art", "synthetic-image",
 ]

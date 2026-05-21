@@ -140,8 +140,12 @@ def _safe_rename(source: Path, target: Path) -> Path:
     """
     Rename source → target.
 
-    Uses Path.rename() which is atomic on POSIX (same filesystem).
-    Returns the new path on success.
+    Path.rename() is atomic on POSIX (same filesystem) but raises
+    FileExistsError on Windows if target already exists. The caller
+    (FileRenamer.rename) always checks for collisions before calling
+    here, so the TOCTOU window is narrow and acceptable for a local
+    batch tool. The non-overwriting behaviour on Windows is correct:
+    we want the rename to fail loudly rather than silently clobber a file.
 
     Raises:
         FileNotFoundError: if source has disappeared by rename time.

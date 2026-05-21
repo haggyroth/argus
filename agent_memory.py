@@ -137,5 +137,7 @@ def add_rejected_tags(memory: AgentMemory, tags: list[str]) -> None:
 
 def add_session_summary(memory: AgentMemory, summary: str) -> None:
     """Append a session digest, keeping only the last MAX_SUMMARIES entries."""
+    if not summary.strip():
+        return
     memory.session_summaries.append(summary.strip())
     memory.session_summaries = memory.session_summaries[-MAX_SUMMARIES:]

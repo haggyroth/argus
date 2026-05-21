@@ -145,6 +145,9 @@ def setup_config() -> int:
 # ---------------------------------------------------------------------------
 
 def main() -> None:
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+
     parser = build_parser()
     args = parser.parse_args()
 
