@@ -1,0 +1,29 @@
+# photo_agent/requirements.txt
+# Python 3.10+ required
+
+# CLIP model (OpenAI)
+# Install separately: pip install git+https://github.com/openai/CLIP.git
+# clip
+
+# Deep learning backend (required by CLIP)
+torch>=2.0.0
+torchvision>=0.15.0
+
+# Image processing
+Pillow>=10.0.0
+
+# Scientific computing (pHash DCT, CLIP preprocessing)
+numpy>=1.24.0
+scipy>=1.10.0
+
+# LM Studio / OpenAI-compatible API client
+openai>=1.0.0
+
+# Environment variable loading
+python-dotenv>=1.0.0
+
+# ExifTool is a system dependency — install via your package manager:
+#   macOS:  brew install exiftool
+#   Ubuntu: sudo apt install libimage-exiftool-perl
+#   Windows: https://exiftool.org/install.html
+# No Python package needed — called via subprocess.
